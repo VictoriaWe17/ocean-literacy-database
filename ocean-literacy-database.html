@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ocean Literacy Database</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* ============ FARBEN – HIER ANPASSEN ============ */
+:root{
+  --bg:#f3f7f9;            /* Seitenhintergrund */
+  --panel:#0b5c73;         /* Mittelblock (Einleitung + Filter) */
+  --panel-text:#ffffff;
+  --accent:#7fd8d0;        /* Tags, Buttons, Fokus */
+  --accent-text:#08333f;
+  --card-back:#0e3f52;     /* Kachel-Rückseite */
+  --card-back-text:#ffffff;
+  --card-fallback:#1c7c94; /* wenn kein Bild vorhanden */
+  --text:#10303b;
+  --radius:18px;
+  --gap:16px;
+}
+/* ================================================ */
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:'Roboto',sans-serif;background:var(--bg);color:var(--text);padding:var(--gap)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:minmax(240px,auto);gap:var(--gap);max-width:1400px;margin:0 auto}
+
+/* Mittelblock */
+.hero{background:var(--panel);color:var(--panel-text);border-radius:var(--radius);padding:28px;display:flex;flex-direction:column;gap:14px;min-height:340px}
+.hero h1{margin:0;font-size:clamp(26px,3.2vw,40px);font-weight:900;line-height:1.1}
+.hero p{margin:0;font-size:15px;line-height:1.5;opacity:.92}
+.filters{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500}
+.filters select{font:inherit;font-size:13px;padding:8px;border-radius:10px;border:0;background:#fff;color:var(--text);width:100%}
+.filters select:focus,.btn:focus-visible,.card:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.reset{align-self:end;font:inherit;font-weight:500;font-size:13px;padding:8px;border-radius:10px;border:1.5px solid #fff;background:transparent;color:#fff;cursor:pointer}
+.reset:hover{background:rgba(255,255,255,.15)}
+.count{margin-top:auto;border-top:1px solid rgba(255,255,255,.4);padding-top:10px;font-size:14px;font-weight:500}
+
+/* Kacheln mit Flip */
+.card{perspective:1200px;min-height:240px;cursor:pointer;border-radius:var(--radius)}
+.inner{position:relative;width:100%;height:100%;min-height:240px;transform-style:preserve-3d;transition:transform .6s}
+.card.flipped .inner{transform:rotateY(180deg)}
+@media (hover:hover){.card:hover .inner{transform:rotateY(180deg)}}
+.face{position:absolute;inset:0;border-radius:var(--radius);overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:18px;color:#fff}
+.front{background:var(--card-fallback) center/cover no-repeat}
+.front::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(5,30,40,.85) 10%,rgba(5,30,40,.1) 70%)}
+.front>*,.back>*{position:relative}
+.type{position:absolute!important;top:14px;left:14px;background:#fff;color:var(--text);font-size:12px;font-weight:500;padding:5px 12px;border-radius:99px}
+.face h2{margin:0 0 6px;font-size:20px;font-weight:700;line-height:1.2}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{background:var(--accent);color:var(--accent-text);font-size:12px;font-weight:500;padding:4px 10px;border-radius:99px}
+.back{background:var(--card-back);color:var(--card-back-text);transform:rotateY(180deg);justify-content:flex-start;gap:6px;overflow:auto}
+.back p{margin:0;font-size:14px;line-height:1.45;opacity:.95}
+.meta{font-size:12px;opacity:.8;line-height:1.5}
+.btn{margin-top:auto;align-self:flex-start;background:var(--accent);color:var(--accent-text);font-weight:700;font-size:14px;text-decoration:none;padding:9px 16px;border-radius:99px}
+.empty{grid-column:1/-1;text-align:center;padding:40px;font-size:16px}
+
+@media (min-width:1001px){.card,.hero{grid-column:var(--gc);grid-row:var(--gr)}}
+@media (max-width:1000px){
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .hero{grid-column:1/-1;grid-row:auto;order:-1}
+}
+@media (max-width:600px){
+  .grid{grid-template-columns:1fr}
+  .filters{grid-template-columns:1fr 1fr}
+}
+@media (prefers-reduced-motion:reduce){.inner{transition:none}}
+</style>
+</head>
+<body>
+<div class="grid" id="grid">
+  <section class="hero" id="hero">
+    <h1>Ocean Literacy Database</h1>
+    <p>Curated database of ocean literacy resources aligned with the Blue Schools framework. All resources are selected through a manual review process to ensure quality and applicability to Blue Schools contexts.</p>
+    <div class="filters" id="filters"></div>
+    <div class="count" id="count"></div>
+  </section>
+</div>
+
+<script>
+/* ============ KONFIGURATION ============ */
+// Google Sheets: Datei > Teilen > Im Web veröffentlichen > Format "CSV" > Link hier einfügen.
+// Leer lassen = Beispieldaten unten werden verwendet.
+const SHEET_CSV_URL = "";
+
+// Spaltennamen genau wie in deiner Tabelle
+const COL = {
+  title:"Resource Title", details:"Details", link:"Access Link", picture:"Picture",
+  type:"Type of Resource"
+};
+// Spalten, nach denen gefiltert wird (Anzeigename = Spaltenname)
+const FILTERS = ["Country/Region","Sector Relevance","Main Topic","Type of Resource","Educational Use","Target Audience","Level","Language"];
+// Mehrfachwerte in einer Zelle werden an diesen Zeichen getrennt
+const SPLIT = /[;,]/;
+/* ======================================= */
+
+const SAMPLE = [
+ {"Resource Title":"Prada Ocean Literacy Portal","Country/Region":"Global","Sector Relevance":"Education","Main Topic":"Ocean literacy","Type of Resource":"Educational Portal","Educational Use":"Teaching","Target Audience":"Teachers","Level":"Secondary","Language":"EN","Details":"A multimedia platform for ocean literacy education and engagement.","Access Link":"https://example.org","Picture":""},
+ {"Resource Title":"Mare de ciencia","Country/Region":"Spain","Sector Relevance":"Education","Main Topic":"Citizen science","Type of Resource":"Education Project","Educational Use":"Classroom activity","Target Audience":"Students","Level":"Primary","Language":"ES","Details":"A hands-on ocean science education program for schools.","Access Link":"https://example.org","Picture":""},
+ {"Resource Title":"Plastic Clever","Country/Region":"UK","Sector Relevance":"Campaigns","Main Topic":"Plastic pollution","Type of Resource":"Education Campaign","Educational Use":"Action","Target Audience":"Youth","Level":"Secondary","Language":"EN","Details":"A youth-led campaign to reduce plastic pollution and promote sustainable habits.","Access Link":"https://example.org","Picture":""}
+];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const vals = s => String(s||"").split(SPLIT).map(v=>v.trim()).filter(Boolean);
+const safeUrl = u => /^https?:\/\//i.test((u||"").trim()) ? u.trim() : "";
+
+function parseCSV(t){
+  const rows=[];let r=[],c="",q=false;
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(q){ if(ch=='"'&&t[i+1]=='"'){c+='"';i++} else if(ch=='"')q=false; else c+=ch; }
+    else if(ch=='"')q=true;
+    else if(ch==","){r.push(c);c=""}
+    else if(ch=="\n"||ch=="\r"){ if(ch=="\r"&&t[i+1]=="\n")i++; r.push(c);c=""; rows.push(r);r=[]; }
+    else c+=ch;
+  }
+  if(c||r.length){r.push(c);rows.push(r)}
+  const h=rows.shift().map(x=>x.trim());
+  return rows.filter(x=>x.some(v=>v.trim())).map(x=>Object.fromEntries(h.map((k,i)=>[k,(x[i]||"").trim()])));
+}
+
+let DATA=[], state={};
+
+function buildFilters(){
+  $("#filters").innerHTML = FILTERS.map(f=>{
+    const opts=[...new Set(DATA.flatMap(d=>vals(d[f])))].sort((a,b)=>a.localeCompare(b));
+    return `<label>${esc(f)}<select data-f="${esc(f)}"><option value="">All</option>${opts.map(o=>`<option>${esc(o)}</option>`).join("")}</select></label>`;
+  }).join("") + `<button class="reset" id="reset" type="button">Reset</button>`;
+  document.querySelectorAll("select").forEach(s=>s.onchange=()=>{state[s.dataset.f]=s.value;render()});
+  $("#reset").onclick=()=>{state={};document.querySelectorAll("select").forEach(s=>s.value="");render()};
+}
+
+function card(d){
+  const pic=safeUrl(d[COL.picture]), link=safeUrl(d[COL.link]);
+  const tags=[d["Main Topic"],d["Language"]].flatMap(vals).slice(0,4);
+  const meta=["Country/Region","Target Audience","Level","Educational Use"].filter(k=>d[k]).map(k=>`<b>${esc(k)}:</b> ${esc(d[k])}`).join("<br>");
+  const el=document.createElement("div");
+  el.className="card";el.tabIndex=0;el.dataset.card="1";
+  el.innerHTML=`<div class="inner">
+    <div class="face front" ${pic?`style="background-image:url('${esc(pic)}')"`:""}>
+      ${d[COL.type]?`<span class="type">${esc(d[COL.type])}</span>`:""}
+      <h2>${esc(d[COL.title])}</h2>
+      <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
+    </div>
+    <div class="face back">
+      <h2>${esc(d[COL.title])}</h2>
+      <p>${esc(d[COL.details])}</p>
+      <div class="meta">${meta}</div>
+      ${link?`<a class="btn" href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open resource</a>`:""}
+    </div></div>`;
+  el.onclick=e=>{ if(e.target.closest("a"))return; el.classList.toggle("flipped"); };
+  el.onkeydown=e=>{ if(e.key=="Enter"||e.key==" "){e.preventDefault();el.classList.toggle("flipped")} };
+  return el;
+}
+
+const spans=n=>Array.from({length:n},(_,i)=>Math.floor(4/n)+(i<4%n?1:0));
+const pos=(el,c,r)=>{el.style.setProperty("--gc",c);el.style.setProperty("--gr",r)};
+// Ordnet die Kacheln rund um den Mittelblock an: oben, links/rechts, unten
+function layout(els,hero){
+  const N=els.length;
+  if(!N){pos(hero,"1 / -1","1");return}
+  const top=Math.min(4,Math.ceil(N/2)), s=Math.min(4,N-top), rest=N-top-s;
+  let col=1;
+  spans(top).forEach((sp,i)=>{pos(els[i],`${col} / span ${sp}`,"1");col+=sp});
+  const L=Math.ceil(s/2), R=Math.floor(s/2), side=els.slice(top,top+s);
+  let li=0,ri=0;
+  side.forEach((el,j)=>{
+    if(j%2==0){pos(el,"1",L==1?"2 / span 2":String(2+li));li++}
+    else{pos(el,"4",R==1?"2 / span 2":String(2+ri));ri++}
+  });
+  const a=L?2:1, b=R?3:4;
+  pos(hero,`${a} / ${b+1}`,"2 / span 2");
+  els.slice(top+s).forEach((el,i)=>{
+    const row=Math.floor(i/4), n=Math.min(4,rest-row*4), k=i%4, sp=spans(n);
+    pos(el,`${sp.slice(0,k).reduce((x,y)=>x+y,1)} / span ${sp[k]}`,String(4+row));
+  });
+}
+
+function render(){
+  document.querySelectorAll("[data-card],.empty").forEach(n=>n.remove());
+  const res=DATA.filter(d=>FILTERS.every(f=>!state[f]||vals(d[f]).includes(state[f])));
+  const hero=$("#hero");
+  const els=res.map(d=>{const c=card(d);$("#grid").appendChild(c);return c});
+  $("#grid").appendChild(hero);
+  layout(els,hero);
+  if(!res.length){const e=document.createElement("div");e.className="empty";e.textContent="No resources match these filters. Try resetting them.";$("#grid").appendChild(e)}
+  $("#count").textContent=`${res.length} of ${DATA.length} resources`;
+}
+
+async function init(){
+  try{
+    if(SHEET_CSV_URL){ const r=await fetch(SHEET_CSV_URL); DATA=parseCSV(await r.text()); }
+    else DATA=SAMPLE;
+  }catch(e){ DATA=SAMPLE; }
+  DATA=DATA.filter(d=>d[COL.title]);
+  buildFilters();render();
+}
+init();
+</script>
+</body>
+</html>
