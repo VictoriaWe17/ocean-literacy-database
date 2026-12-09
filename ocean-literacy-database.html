@@ -10,14 +10,14 @@
 <style>
 /* ============ FARBEN – HIER ANPASSEN ============ */
 :root{
-  --bg:#f3f7f9;            /* Seitenhintergrund */
-  --panel:#0b5c73;         /* Mittelblock (Einleitung + Filter) */
+  --bg:#222E50;            /* Seitenhintergrund */
+  --panel:#007D9C;         /* Mittelblock (Einleitung + Filter) */
   --panel-text:#ffffff;
-  --accent:#7fd8d0;        /* Tags, Buttons, Fokus */
-  --accent-text:#08333f;
-  --card-back:#0e3f52;     /* Kachel-Rückseite */
+  --accent:#A74D48;        /* Tags, Buttons, Fokus */
+  --accent-text:#F9A140;
+  --card-back:#5CBC93;     /* Kachel-Rückseite */
   --card-back-text:#ffffff;
-  --card-fallback:#1c7c94; /* wenn kein Bild vorhanden */
+  --card-fallback:#00936E; /* wenn kein Bild vorhanden */
   --text:#10303b;
   --radius:18px;
   --gap:16px;
@@ -86,6 +86,11 @@ body{font-family:'Roboto',sans-serif;background:var(--bg);color:var(--text);padd
 // Google Sheets: Datei > Teilen > Im Web veröffentlichen > Format "CSV" > Link hier einfügen.
 // Leer lassen = Beispieldaten unten werden verwendet.
 const SHEET_CSV_URL = "";
+
+// ArcGIS: URL der gehosteten Tabelle (Feature Service), inkl. Layer-/Tabellen-Nummer am Ende, z. B.
+// "https://services-eu1.arcgis.com/38OSvuc9eRh8NZKE/arcgis/rest/services/ocean_literacy_database/FeatureServer"
+// Hat Vorrang vor SHEET_CSV_URL. Die Tabelle muss öffentlich geteilt sein ("Everyone").
+const ARCGIS_URL = "https://services-eu1.arcgis.com/38OSvuc9eRh8NZKE/arcgis/rest/services/ocean_literacy_database/FeatureServer";
 
 // Spaltennamen genau wie in deiner Tabelle
 const COL = {
@@ -192,9 +197,39 @@ function render(){
   $("#count").textContent=`${res.length} of ${DATA.length} resources`;
 }
 
+// Lädt alle Zeilen einer ArcGIS-Tabelle. Die Spalten-Aliase (= deine ursprünglichen Überschriften,
+// z. B. "Country/Region") werden als Spaltennamen verwendet.
+async function loadArcGIS(url){
+  url=url.replace(/\/query.*$/,"").replace(/\/$/,"");
+  const meta=await (await fetch(url+"?f=json")).json();
+  if(meta.error) throw new Error(meta.error.message);
+  const alias={};
+  (meta.fields||[]).forEach(f=>{alias[f.name]=f.alias||f.name});
+  const out=[];let offset=0;
+  while(true){
+    const q=`${url}/query?where=1%3D1&outFields=*&returnGeometry=false&resultOffset=${offset}&resultRecordCount=1000&f=json`;
+    const j=await (await fetch(q)).json();
+    if(j.error) throw new Error(j.error.message);
+    (j.features||[]).forEach(ft=>{
+      const row={};
+      for(const k in ft.attributes){
+        const v=ft.attributes[k];
+        const val=(v==null?"":String(v)).trim();
+        row[alias[k]||k]=val;
+        row[(alias[k]||k).replace(/_/g," ")]=row[alias[k]||k];
+      }
+      out.push(row);
+    });
+    if(!j.exceededTransferLimit || !(j.features||[]).length) break;
+    offset+=j.features.length;
+  }
+  return out;
+}
+
 async function init(){
   try{
-    if(SHEET_CSV_URL){ const r=await fetch(SHEET_CSV_URL); DATA=parseCSV(await r.text()); }
+    if(ARCGIS_URL) DATA=await loadArcGIS(ARCGIS_URL);
+    else if(SHEET_CSV_URL){ const r=await fetch(SHEET_CSV_URL); DATA=parseCSV(await r.text()); }
     else DATA=SAMPLE;
   }catch(e){ DATA=SAMPLE; }
   DATA=DATA.filter(d=>d[COL.title]);
